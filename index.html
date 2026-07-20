@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neon Doodle Tracker - KT's Habit Board</title>
+  
+  <!-- Font CDNs -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Permanent+Marker&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+  
+  <!-- Font Awesome for Sketchy-looking Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* Design Tokens & Theme Configuration */
+    :root {
+      --neon-pink: #EC2B7A;
+      --chartreuse: #CEFF32;
+      --pink-carnation: #FE7BBF;
+      --dark-gray: #121214;
+      --paper-white: #FFFFFF;
+      --chalk-white: #F3F4F6;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background-color: var(--dark-gray);
+      color: var(--dark-gray);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Fixed Background 3D Canvas */
+    #three-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Main Container (Grungy neon linear gradient with graph paper pattern overlay) */
+    .app-container {
+      position: relative;
+      z-index: 2;
+      max-width: 1200px;
+      margin: 40px auto;
+      padding: 30px;
+      background: linear-gradient(135deg, var(--neon-pink) 0%, var(--chartreuse) 100%);
+      background-image: 
+        linear-gradient(rgba(18, 18, 20, 0.08) 1px, transparent 1px), 
+        linear-gradient(90deg, rgba(18, 18, 20, 0.08) 1px, transparent 1px),
+        linear-gradient(135deg, var(--neon-pink) 0%, var(--chartreuse) 100%);
+      background-size: 20px 20px, 20px 20px, 100% 100%;
+      border: 5px solid var(--dark-gray);
+      box-shadow: 12px 12px 0px var(--dark-gray);
+      border-radius: 255px 15px 225px 15px/15px 225px 15px 255px; /* Irregular sketched shape */
+    }
+
+    /* SVG Filter Application */
+    .sketchy {
+      filter: url(#doodle-filter);
+    }
+    .sketchy-strong {
+      filter: url(#doodle-filter-strong);
+    }
+
+    /* Header & Title Banner */
+    header {
+      text-align: center;
+      margin-bottom: 25px;
+      position: relative;
+    }
+
+    .title-banner {
+      background: var(--paper-white);
+      display: inline-block;
+      padding: 15px 40px;
+      border: 4px solid var(--dark-gray);
+      border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
+      box-shadow: 6px 6px 0px var(--dark-gray);
+      transform: rotate(-1.5deg);
+      position: relative;
+    }
+
+    .title-banner h1 {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 2.8rem;
+      letter-spacing: 2px;
+      color: var(--dark-gray);
+      text-shadow: 2px 2px 0px var(--pink-carnation);
+      display: inline-flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .title-banner h1 i {
+      color: var(--neon-pink);
+      animation: pulse 1.5s infinite alternate;
+    }
+
+    /* Settings Drawer for API Key */
+    .api-drawer {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 10;
+    }
+
+    .drawer-toggle {
+      background: var(--paper-white);
+      border: 3px solid var(--dark-gray);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 3px 3px 0px var(--dark-gray);
+      transition: all 0.2s;
+    }
+
+    .drawer-toggle:hover {
+      background: var(--pink-carnation);
+      transform: scale(1.1) rotate(15deg);
+    }
+
+    .api-key-panel {
+      position: absolute;
+      top: 50px;
+      right: 0;
+      background: var(--paper-white);
+      border: 3px solid var(--dark-gray);
+      padding: 15px;
+      border-radius: 12px 4px 12px 4px;
+      box-shadow: 5px 5px 0px var(--dark-gray);
+      width: 280px;
+      display: none;
+    }
+
+    .api-key-panel.open {
+      display: block;
+      animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    .api-key-panel h4 {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+    }
+
+    .api-key-panel input {
+      width: 100%;
+      padding: 8px;
+      border: 2px solid var(--dark-gray);
+      border-radius: 4px;
+      font-family: 'Outfit', sans-serif;
+      margin-bottom: 10px;
+    }
+
+    /* Sarcastic Motivation Header */
+    .sarcastic-banner {
+      background: var(--paper-white);
+      border: 4px solid var(--dark-gray);
+      border-radius: 12px 12px 12px 12px/20px 20px 20px 20px;
+      padding: 20px;
+      margin-bottom: 30px;
+      box-shadow: 8px 8px 0px var(--dark-gray);
+      position: relative;
+      transform: rotate(0.5deg);
+    }
+
+    .sarcastic-banner::before {
+      content: '';
+      position: absolute;
+      left: 30px;
+      top: -12px;
+      width: 24px;
+      height: 24px;
+      background: var(--paper-white);
+      border-left: 4px solid var(--dark-gray);
+      border-top: 4px solid var(--dark-gray);
+      transform: rotate(45deg);
+    }
+
+    .sarcastic-text-container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+    }
+
+    .sarcastic-content {
+      font-family: 'Caveat', cursive;
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .sarcastic-content span {
+      font-family: 'Permanent Marker', cursive;
+      color: var(--neon-pink);
+    }
+
+    .refresh-motivation-btn {
+      background: transparent;
+      border: none;
+      font-size: 1.5rem;
+      color: var(--dark-gray);
+      cursor: pointer;
+      padding: 5px;
+      transition: transform 0.3s;
+    }
+
+    .refresh-motivation-btn:hover {
+      transform: rotate(180deg) scale(1.2);
+      color: var(--neon-pink);
+    }
+
+    /* Grid Layout: Main board cards */
+    .board-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 30px;
+    }
+
+    /* Main Habit Tracker Card */
+    .tracker-card {
+      background: var(--paper-white);
+      border: 4px solid var(--dark-gray);
+      border-radius: 15px 225px 15px 255px/225px 15px 255px 15px;
+      padding: 25px;
+      box-shadow: 10px 10px 0px var(--dark-gray);
+      max-width: 100%;
+      overflow: hidden;
+    }
+
+    .card-header-container {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      border-bottom: 3px dashed var(--dark-gray);
+      padding-bottom: 12px;
+    }
+
+    .card-title {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 1.8rem;
+      color: var(--dark-gray);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Calendar Grid Timeline (Horizontal scroll) */
+    .timeline-scroll-container {
+      overflow-x: auto;
+      margin-bottom: 20px;
+      padding-bottom: 15px;
+      position: relative;
+    }
+
+    /* Custom sketchy scrollbar */
+    .timeline-scroll-container::-webkit-scrollbar {
+      height: 14px;
+    }
+    .timeline-scroll-container::-webkit-scrollbar-track {
+      background: var(--chalk-white);
+      border: 3px solid var(--dark-gray);
+      border-radius: 10px;
+    }
+    .timeline-scroll-container::-webkit-scrollbar-thumb {
+      background: var(--neon-pink);
+      border: 3px solid var(--dark-gray);
+      border-radius: 10px;
+    }
+    .timeline-scroll-container::-webkit-scrollbar-thumb:hover {
+      background: var(--pink-carnation);
+    }
+
+    .tracker-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 5px;
+      min-width: 1600px;
+    }
+
+    .tracker-table th, .tracker-table td {
+      text-align: center;
+      vertical-align: middle;
+      padding: 8px 6px;
+    }
+
+    .tracker-table th.activity-col, .tracker-table td.activity-col {
+      text-align: left;
+      font-weight: 700;
+      position: sticky;
+      left: 0;
+      background: var(--paper-white);
+      z-index: 5;
+      min-width: 160px;
+      border-right: 3px solid var(--dark-gray);
+      padding-right: 15px;
+    }
+
+    .tracker-table th.day-header {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 1.1rem;
+      min-width: 45px;
+      background: var(--chalk-white);
+      border: 2px solid var(--dark-gray);
+      border-radius: 6px;
+    }
+
+    .tracker-table th.day-header.today {
+      background: var(--chartreuse);
+      box-shadow: 0 0 10px rgba(206, 255, 50, 0.6);
+      border-color: var(--neon-pink);
+    }
+
+    .tracker-table td.day-cell {
+      border: 1px dashed rgba(18, 18, 20, 0.2);
+    }
+
+    .tracker-table td.day-cell.today-col {
+      background: rgba(206, 255, 50, 0.15);
+      border-left: 2px dashed var(--neon-pink);
+      border-right: 2px dashed var(--neon-pink);
+    }
+
+    /* Custom Checkbox Design (Sketch/Doodle Look) */
+    .habit-checkbox {
+      width: 32px;
+      height: 32px;
+      border: 3px solid var(--dark-gray);
+      border-radius: 255px 15px 225px 15px/15px 225px 15px 255px; /* Sketchy shape */
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: var(--paper-white);
+      transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      position: relative;
+      margin: 0 auto;
+    }
+
+    .habit-checkbox:hover {
+      background: var(--pink-carnation);
+      transform: scale(1.15) rotate(4deg);
+      box-shadow: 3px 3px 0px var(--dark-gray);
+    }
+
+    .habit-checkbox.checked {
+      background: var(--chartreuse);
+      border-color: var(--dark-gray);
+      box-shadow: 3px 3px 0px var(--dark-gray);
+      animation: checkboxGlow 0.3s ease-out;
+    }
+
+    .habit-checkbox svg {
+      width: 22px;
+      height: 22px;
+      stroke: var(--neon-pink);
+      stroke-width: 4.5;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: all 0.2s ease-in-out;
+    }
+
+    .habit-checkbox.checked svg {
+      opacity: 1;
+      transform: scale(1);
+      animation: drawCheck 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.5) forwards;
+    }
+
+    @keyframes drawCheck {
+      0% {
+        stroke-dasharray: 40;
+        stroke-dashoffset: 40;
+      }
+      100% {
+        stroke-dasharray: 40;
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes checkboxGlow {
+      0% { box-shadow: 0 0 0px var(--chartreuse); }
+      50% { box-shadow: 0 0 15px var(--chartreuse), 3px 3px 0px var(--dark-gray); }
+      100% { box-shadow: 3px 3px 0px var(--dark-gray); }
+    }
+
+    /* Activity Actions Panel (Form to add and list habits) */
+    .activity-management {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 30px;
+      margin-top: 30px;
+    }
+
+    .panel-card {
+      flex: 1;
+      min-width: 280px;
+      background: var(--paper-white);
+      border: 4px solid var(--dark-gray);
+      border-radius: 12px 12px 12px 12px/20px 20px 20px 20px;
+      padding: 20px;
+      box-shadow: 8px 8px 0px var(--dark-gray);
+    }
+
+    .panel-card h3 {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 1.4rem;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Sketchy inputs & buttons */
+    .sketchy-form {
+      display: flex;
+      gap: 10px;
+    }
+
+    .sketchy-input {
+      flex: 1;
+      padding: 12px 15px;
+      border: 3px solid var(--dark-gray);
+      border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
+      font-family: 'Caveat', cursive;
+      font-size: 1.4rem;
+      font-weight: 700;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    .sketchy-input:focus {
+      border-color: var(--neon-pink);
+      box-shadow: 0px 0px 8px rgba(236, 43, 122, 0.4);
+    }
+
+    .sketchy-btn {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 1.1rem;
+      padding: 10px 20px;
+      background: var(--pink-carnation);
+      color: var(--dark-gray);
+      border: 3px solid var(--dark-gray);
+      border-radius: 15px 225px 15px 255px/225px 15px 255px 15px;
+      cursor: pointer;
+      box-shadow: 4px 4px 0px var(--dark-gray);
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sketchy-btn:hover {
+      transform: translate(-3px, -3px);
+      box-shadow: 7px 7px 0px var(--dark-gray);
+      background: var(--chartreuse);
+    }
+
+    .sketchy-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px var(--dark-gray);
+    }
+
+    /* Habits List (Delete manager) */
+    .habit-list-container {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 180px;
+      overflow-y: auto;
+      padding-right: 5px;
+    }
+
+    /* Custom scrollbar for small areas */
+    .habit-list-container::-webkit-scrollbar {
+      width: 8px;
+    }
+    .habit-list-container::-webkit-scrollbar-track {
+      background: var(--chalk-white);
+      border: 1px solid var(--dark-gray);
+    }
+    .habit-list-container::-webkit-scrollbar-thumb {
+      background: var(--neon-pink);
+      border: 1px solid var(--dark-gray);
+    }
+
+    .habit-list-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border: 2px solid var(--dark-gray);
+      border-radius: 4px;
+      background: var(--chalk-white);
+      font-weight: 600;
+    }
+
+    .delete-habit-btn {
+      background: var(--chalk-white);
+      border: 2px solid var(--dark-gray);
+      border-radius: 6px 3px 6px 3px;
+      color: var(--neon-pink);
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      padding: 3px 8px;
+      transition: all 0.2s;
+    }
+
+    .delete-habit-btn:hover {
+      background: var(--neon-pink);
+      color: var(--paper-white);
+      transform: scale(1.15) rotate(5deg);
+    }
+
+    .reorder-habit-btn {
+      background: var(--chalk-white);
+      border: 2px solid var(--dark-gray);
+      border-radius: 6px 3px 6px 3px;
+      color: var(--dark-gray);
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      padding: 3px 8px;
+      transition: all 0.2s;
+    }
+
+    .reorder-habit-btn:hover:not([disabled]) {
+      background: var(--chartreuse);
+      color: var(--dark-gray);
+      transform: scale(1.15);
+    }
+
+    /* Analytics Dashboard (Charts) */
+    .analytics-section {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+    }
+
+    @media (max-width: 850px) {
+      .analytics-section {
+        grid-template-columns: 1fr;
+      }
+      .app-container {
+        padding: 15px;
+        margin: 15px;
+      }
+    }
+
+    .chart-container {
+      position: relative;
+      height: 280px;
+      width: 100%;
+    }
+
+    /* Animations & Keyframes */
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      100% { transform: scale(1.15); }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.8); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Responsive Text Sizes */
+    @media (max-width: 600px) {
+      .title-banner h1 {
+        font-size: 1.8rem;
+      }
+      .sarcastic-content {
+        font-size: 1.25rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating 3D Background Canvas -->
+  <canvas id="three-bg"></canvas>
+
+  <div class="app-container">
+    
+    <!-- Settings Gear for API setup -->
+    <div class="api-drawer">
+      <button class="drawer-toggle" id="api-toggle" aria-label="Toggle API Key Settings">
+        <i class="fa-solid fa-gear"></i>
+      </button>
+      <div class="api-key-panel" id="api-panel">
+        <h4>Gemini API Settings</h4>
+        <p style="font-size: 0.8rem; color: #666; margin-bottom: 8px;">Enter your key to get live customized sarcastic messages from Gemini.</p>
+        <input type="password" id="gemini-key-input" placeholder="AIzaSy..." />
+        <button class="sketchy-btn" style="padding: 5px 12px; font-size: 0.9rem; width: 100%;" id="save-key-btn">Save Key</button>
+      </div>
+    </div>
+
+    <!-- Header Section -->
+    <header>
+      <div class="title-banner sketchy">
+        <h1><i class="fa-solid fa-pencil"></i> NEON TRACKER</h1>
+      </div>
+    </header>
+
+    <!-- Sarcastic Motivation Header Banner -->
+    <div class="sarcastic-banner sketchy">
+      <div class="sarcastic-text-container">
+        <div class="sarcastic-content" id="sarcastic-wrapper">
+          Welcome back KT, <span id="sarcastic-message">"Loading something to judge you..."</span>
+        </div>
+        <button class="refresh-motivation-btn" id="refresh-motivation" title="Fetch new insult/motivation">
+          <i class="fa-solid fa-arrows-rotate"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Board Grid -->
+    <div class="board-grid">
+      
+      <!-- Habits Grid Timeline Card -->
+      <div class="tracker-card">
+        <div class="card-header-container">
+          <div class="card-title">
+            <i class="fa-regular fa-calendar-check" style="color: var(--neon-pink);"></i>
+            <button class="reorder-habit-btn" style="font-size: 1.1rem; margin-right: 5px;" id="prev-month-btn" title="Previous Month">
+              &lt;
+            </button>
+            <span id="month-label">HABIT TIMELINE</span>
+            <button class="reorder-habit-btn" style="font-size: 1.1rem; margin-left: 5px;" id="next-month-btn" title="Next Month">
+              &gt;
+            </button>
+          </div>
+          <span style="font-family: 'Permanent Marker'; font-size: 1.2rem; transform: rotate(-2deg); background: var(--chartreuse); padding: 2px 8px; border: 2px solid var(--dark-gray); border-radius: 4px;" id="year-label">2026</span>
+        </div>
+
+        <div class="timeline-scroll-container" id="timeline-container">
+          <table class="tracker-table">
+            <thead>
+              <tr id="calendar-header-row">
+                <th class="activity-col" style="font-family: 'Permanent Marker';">HABIT</th>
+                <!-- Day columns are generated by JS -->
+              </tr>
+            </thead>
+            <tbody id="calendar-body">
+              <!-- Habit rows are generated by JS -->
+            </tbody>
+          </table>
+        </div>
+        
+        <!-- Activity Management Panels (Add and Delete) -->
+        <div class="activity-management">
+          
+          <!-- Add Habit Panel -->
+          <div class="panel-card sketchy">
+            <h3><i class="fa-solid fa-circle-plus" style="color: var(--neon-pink);"></i> Add New Activity</h3>
+            <form class="sketchy-form" id="add-habit-form" onsubmit="event.preventDefault();">
+              <input type="text" class="sketchy-input" id="habit-name-input" placeholder="e.g., Draw, Meditate, Write" maxlength="18" required />
+              <button type="submit" class="sketchy-btn" id="add-habit-btn">
+                <i class="fa-solid fa-signature"></i> Doodle It
+              </button>
+            </form>
+          </div>
+
+          <!-- Manage Habits Panel -->
+          <div class="panel-card sketchy">
+            <h3><i class="fa-solid fa-trash-can" style="color: var(--neon-pink);"></i> Delete Habits</h3>
+            <div class="habit-list-container" id="habit-delete-list">
+              <!-- Dynamic list of habits with delete actions -->
+            </div>
+          </div>
+          
+        </div>
+      </div>
+      
+      <!-- Analytics Section (Weekly and Monthly Graphs) -->
+      <div class="analytics-section">
+        
+        <!-- Weekly Grid -->
+        <div class="tracker-card sketchy">
+          <div class="card-header-container" style="border-bottom: 2px dashed var(--dark-gray);">
+            <div class="card-title" style="font-size: 1.4rem;">
+              <i class="fa-solid fa-chart-simple" style="color: var(--neon-pink);"></i> Weekly Scribble
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="weeklyChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Monthly Grid -->
+        <div class="tracker-card sketchy">
+          <div class="card-header-container" style="border-bottom: 2px dashed var(--dark-gray);">
+            <div class="card-title" style="font-size: 1.4rem;">
+              <i class="fa-solid fa-chart-line" style="color: var(--neon-pink);"></i> Monthly Grid
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="monthlyChart"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Embedded SVG Distortion Filters (The magic of hand-drawn vector effect) -->
+  <svg style="position: absolute; width: 0; height: 0;" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Filter 1: Normal sketchy warping -->
+      <filter id="doodle-filter" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <!-- Filter 2: Stronger sketchy warping -->
+      <filter id="doodle-filter-strong" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="4" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <script>
+    /* =========================================================================
+       1. GLOBAL STATE & LOCAL STORAGE
+       ========================================================================= */
+    const GEMINI_API_KEY = 'YOUR_KEY_HERE';
+
+    // 10 Fallback Sarcastic Motivation Messages
+    const fallbackMessages = [
+      "The neon is glowing, but your productivity isn't.",
+      "KT, another day of pretending to be busy? Prove it on the grid.",
+      "Your habits are currently on life support. Let's start chest compressions.",
+      "You are a failure... unless you track. No pressure.",
+      "Yes, the glowing charts look nice, but only if you actually do the work.",
+      "The pink doodles are prettier than your habit completion rate today.",
+      "Track your progress, KT. Or don't, and let the glowing chart of shame judge you.",
+      "Are we tracking habits today or just staring at the floating 3D shapes?",
+      "Your future self is either thanking you or facepalming. Click the boxes.",
+      "A doodle a day keeps the failure away. Start checking."
+    ];
+
+    let state = {
+      activities: [
+        { id: 'act_code', name: 'Code' },
+        { id: 'act_workout', name: 'Workout' },
+        { id: 'act_read', name: 'Read' }
+      ],
+      completions: {}, // format: { 'act_id_YYYY-MM-DD': true }
+      geminiKey: ''
+    };
+
+    const loadState = () => {
+      const saved = localStorage.getItem('neon_doodle_tracker_state');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed.activities) state.activities = parsed.activities;
+          if (parsed.completions) state.completions = parsed.completions;
+          if (parsed.geminiKey) state.geminiKey = parsed.geminiKey;
+        } catch (e) {
+          console.error("Failed to load local storage state.", e);
+        }
+      }
+    };
+
+    const saveState = () => {
+      localStorage.setItem('neon_doodle_tracker_state', JSON.stringify(state));
+    };
+
+    /* =========================================================================
+       2. DATE & CALENDAR CONFIGURATION
+       ========================================================================= */
+    let viewDate = new Date(); // Represents the currently viewed month
+    const todayDate = new Date(); // Represents the actual current day
+
+    const getDaysInMonth = (year, month) => {
+      return new Date(year, month + 1, 0).getDate();
+    };
+
+    const isToday = (day, year, month) => {
+      return year === todayDate.getFullYear() &&
+             month === todayDate.getMonth() &&
+             day === todayDate.getDate();
+    };
+
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+
+    const formatDateKey = (activityId, day, year, month) => {
+      const mm = String(month + 1).padStart(2, '0');
+      const dd = String(day).padStart(2, '0');
+      return `${activityId}_${year}-${mm}-${dd}`;
+    };
+
+    const getDayName = (day, year, month) => {
+      const tempDate = new Date(year, month, day);
+      return tempDate.toLocaleString('en-US', { weekday: 'short' });
+    };
+
+    /* =========================================================================
+       3. GEMINI API CLIENT FOR SARCASTIC HEADER
+       ========================================================================= */
+    const showFallbackMessage = () => {
+      const msgSpan = document.getElementById('sarcastic-message');
+      const randomIndex = Math.floor(Math.random() * fallbackMessages.length);
+      msgSpan.innerText = `"${fallbackMessages[randomIndex]}"`;
+    };
+
+    const fetchSarcasticMessage = async () => {
+      const activeKey = state.geminiKey || GEMINI_API_KEY;
+      const msgSpan = document.getElementById('sarcastic-message');
+
+      if (!activeKey || activeKey === 'YOUR_KEY_HERE') {
+        showFallbackMessage();
+        return;
+      }
+
+      msgSpan.innerText = "Consulting the neon gods...";
+
+      try {
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${activeKey}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            contents: [{
+              parts: [{
+                text: "Generate a short, uniquely hilarious, highly sarcastic yet oddly motivating one-liner to force KT to complete their daily habits. Never repeat past themes. Focus on themes like 'You are a failure... unless you track,' 'The neon is judging you,' etc. Keep it under 22 words. Do not wrap the message in quotes."
+              }]
+            }]
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`API Response Error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        if (data.candidates && data.candidates[0].content.parts[0].text) {
+          const text = data.candidates[0].content.parts[0].text.trim();
+          msgSpan.innerText = `"${text}"`;
+        } else {
+          showFallbackMessage();
+        }
+      } catch (e) {
+        console.error("Gemini API request failed, fallback loaded.", e);
+        showFallbackMessage();
+      }
+    };
+
+    /* =========================================================================
+       4. CHART.JS GRAPH CONTROLLER
+       ========================================================================= */
+    let weeklyChart = null;
+    let monthlyChart = null;
+
+    const getWeeklyData = () => {
+      const labels = [];
+      const completedCounts = [];
+      const daysCount = 7;
+
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(todayDate.getDate() - i);
+        const dayNum = d.getDate();
+        const dateMonth = d.getMonth();
+        const dateYear = d.getFullYear();
+
+        labels.push(`${d.toLocaleString('en-US', { weekday: 'short' })} ${dayNum}`);
+
+        // Count completions for this specific day across all activities
+        let dayCompletions = 0;
+        state.activities.forEach(act => {
+          const key = formatDateKey(act.id, dayNum, dateYear, dateMonth);
+          if (state.completions[key]) {
+            dayCompletions++;
+          }
+        });
+        completedCounts.push(dayCompletions);
+      }
+
+      return { labels, completedCounts };
+    };
+
+    const getMonthlyData = () => {
+      const labels = [];
+      const percentages = [];
+      const viewYear = viewDate.getFullYear();
+      const viewMonth = viewDate.getMonth();
+      const daysInViewMonth = getDaysInMonth(viewYear, viewMonth);
+
+      for (let d = 1; d <= daysInViewMonth; d++) {
+        labels.push(String(d));
+
+        let completed = 0;
+        state.activities.forEach(act => {
+          const key = formatDateKey(act.id, d, viewYear, viewMonth);
+          if (state.completions[key]) {
+            completed++;
+          }
+        });
+
+        const pct = state.activities.length > 0 
+          ? Math.round((completed / state.activities.length) * 100) 
+          : 0;
+        percentages.push(pct);
+      }
+
+      return { labels, percentages };
+    };
+
+    const initAnalytics = () => {
+      const ctxWeekly = document.getElementById('weeklyChart').getContext('2d');
+      const ctxMonthly = document.getElementById('monthlyChart').getContext('2d');
+
+      const fontOptions = {
+        family: "'Caveat', cursive",
+        size: 16,
+        weight: 'bold'
+      };
+
+      weeklyChart = new Chart(ctxWeekly, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Habits Completed',
+            data: [],
+            backgroundColor: '#CEFF32', // Chartreuse
+            borderColor: '#121214',
+            borderWidth: 3,
+            hoverBackgroundColor: '#FE7BBF',
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { font: fontOptions, color: '#121214' } },
+            tooltip: {
+              titleFont: fontOptions,
+              bodyFont: fontOptions,
+              backgroundColor: '#121214',
+              titleColor: '#CEFF32',
+              bodyColor: '#FE7BBF'
+            }
+          },
+          scales: {
+            x: {
+              ticks: { font: fontOptions, color: '#121214' },
+              grid: { color: 'rgba(18, 18, 20, 0.08)' }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: { 
+                font: fontOptions, 
+                color: '#121214', 
+                stepSize: 1,
+                precision: 0 
+              },
+              grid: { color: 'rgba(18, 18, 20, 0.08)' }
+            }
+          }
+        }
+      });
+
+      monthlyChart = new Chart(ctxMonthly, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Completion Rate (%)',
+            data: [],
+            borderColor: '#EC2B7A', // Neon Pink
+            backgroundColor: 'rgba(236, 43, 122, 0.15)',
+            borderWidth: 4,
+            tension: 0.25,
+            pointBackgroundColor: '#CEFF32',
+            pointBorderColor: '#121214',
+            pointBorderWidth: 2,
+            pointRadius: 6,
+            pointHoverRadius: 8,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { font: fontOptions, color: '#121214' } },
+            tooltip: {
+              titleFont: fontOptions,
+              bodyFont: fontOptions,
+              backgroundColor: '#121214',
+              titleColor: '#CEFF32',
+              bodyColor: '#FE7BBF'
+            }
+          },
+          scales: {
+            x: {
+              ticks: { font: fontOptions, color: '#121214' },
+              grid: { color: 'rgba(18, 18, 20, 0.08)' }
+            },
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { font: fontOptions, color: '#121214' },
+              grid: { color: 'rgba(18, 18, 20, 0.08)' }
+            }
+          }
+        }
+      });
+
+      updateCharts();
+    };
+
+    const updateCharts = () => {
+      if (!weeklyChart || !monthlyChart) return;
+
+      const weekly = getWeeklyData();
+      weeklyChart.data.labels = weekly.labels;
+      weeklyChart.data.datasets[0].data = weekly.completedCounts;
+      weeklyChart.update();
+
+      const monthly = getMonthlyData();
+      monthlyChart.data.labels = monthly.labels;
+      monthlyChart.data.datasets[0].data = monthly.percentages;
+      monthlyChart.update();
+    };
+
+    /* =========================================================================
+       5. CORE TIMELINE & TABLE RENDER
+       ========================================================================= */
+    const renderCalendar = () => {
+      const viewYear = viewDate.getFullYear();
+      const viewMonth = viewDate.getMonth();
+      const daysInViewMonth = getDaysInMonth(viewYear, viewMonth);
+
+      // 1. Labels
+      document.getElementById('month-label').innerText = `${monthNames[viewMonth].toUpperCase()} BOARD`;
+      document.getElementById('year-label').innerText = viewYear;
+
+      // 2. Render Header Row Days
+      const headerRow = document.getElementById('calendar-header-row');
+      // Clear old headers (excluding first column 'HABIT')
+      while (headerRow.cells.length > 1) {
+        headerRow.deleteCell(1);
+      }
+
+      for (let day = 1; day <= daysInViewMonth; day++) {
+        const th = document.createElement('th');
+        const cellIsToday = isToday(day, viewYear, viewMonth);
+        th.className = `day-header ${cellIsToday ? 'today' : ''}`;
+        th.innerHTML = `
+          <div style="font-size:0.75rem; font-weight:400; opacity:0.75;">${getDayName(day, viewYear, viewMonth)}</div>
+          <div>${day}</div>
+        `;
+        headerRow.appendChild(th);
+      }
+
+      // 3. Render Body Row Activities
+      const body = document.getElementById('calendar-body');
+      body.innerHTML = '';
+
+      state.activities.forEach(act => {
+        const tr = document.createElement('tr');
+
+        // Activity Label Column
+        const labelTd = document.createElement('td');
+        labelTd.className = 'activity-col';
+        labelTd.innerText = act.name;
+        tr.appendChild(labelTd);
+
+        // Daily Checkboxes
+        for (let day = 1; day <= daysInViewMonth; day++) {
+          const td = document.createElement('td');
+          const cellIsToday = isToday(day, viewYear, viewMonth);
+          td.className = `day-cell ${cellIsToday ? 'today-col' : ''}`;
+          
+          const key = formatDateKey(act.id, day, viewYear, viewMonth);
+          const isChecked = !!state.completions[key];
+
+          const checkbox = document.createElement('div');
+          checkbox.className = `habit-checkbox ${isChecked ? 'checked' : ''}`;
+          checkbox.setAttribute('data-key', key);
+          checkbox.innerHTML = `
+            <svg viewBox="0 0 24 24">
+              <path d="M4 12 l6 6 l10 -12" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          `;
+
+          checkbox.addEventListener('click', () => {
+            const currentChecked = checkbox.classList.contains('checked');
+            if (currentChecked) {
+              checkbox.classList.remove('checked');
+              delete state.completions[key];
+            } else {
+              checkbox.classList.add('checked');
+              state.completions[key] = true;
+            }
+            saveState();
+            updateCharts();
+          });
+
+          td.appendChild(checkbox);
+          tr.appendChild(td);
+        }
+
+        body.appendChild(tr);
+      });
+
+      // 4. Render Manage Habits List
+      const deleteList = document.getElementById('habit-delete-list');
+      deleteList.innerHTML = '';
+      state.activities.forEach((act, index) => {
+        const item = document.createElement('div');
+        item.className = 'habit-list-item';
+        item.innerHTML = `
+          <span>${act.name}</span>
+          <div style="display: flex; gap: 6px;">
+            <button class="reorder-habit-btn" data-id="${act.id}" data-dir="up" title="Move Up" ${index === 0 ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>
+              ↑
+            </button>
+            <button class="reorder-habit-btn" data-id="${act.id}" data-dir="down" title="Move Down" ${index === state.activities.length - 1 ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>
+              ↓
+            </button>
+            <button class="delete-habit-btn" data-id="${act.id}" title="Delete Habit">
+              ✖
+            </button>
+          </div>
+        `;
+        deleteList.appendChild(item);
+      });
+
+      // Center the horizontal scrollbar around today if viewing current month, otherwise scroll to start
+      setTimeout(() => {
+        const todayHeader = document.querySelector('.day-header.today');
+        const container = document.getElementById('timeline-container');
+        if (todayHeader) {
+          const leftPos = todayHeader.offsetLeft - (container.offsetWidth / 2) + (todayHeader.offsetWidth / 2);
+          container.scrollTo({ left: leftPos, behavior: 'smooth' });
+        } else {
+          container.scrollTo({ left: 0, behavior: 'smooth' });
+        }
+      }, 300);
+    };
+
+    /* =========================================================================
+       6. HABIT LIFECYCLE MANAGEMENT
+       ========================================================================= */
+    const addActivity = (name) => {
+      const cleanName = name.trim();
+      if (!cleanName) return;
+
+      const newId = 'act_' + Date.now();
+      state.activities.push({ id: newId, name: cleanName });
+      
+      saveState();
+      renderCalendar();
+      updateCharts();
+    };
+
+    const deleteActivity = (id) => {
+      // Filter out of activities list
+      state.activities = state.activities.filter(act => act.id !== id);
+
+      // Clean up completions related to this activity ID
+      if (state.completions) {
+        Object.keys(state.completions).forEach(key => {
+          if (key.startsWith(id + '_')) {
+            delete state.completions[key];
+          }
+        });
+      }
+
+      saveState();
+      renderCalendar();
+      updateCharts();
+    };
+
+    const reorderActivity = (id, direction) => {
+      const index = state.activities.findIndex(act => act.id === id);
+      if (index === -1) return;
+
+      if (direction === 'up' && index > 0) {
+        const temp = state.activities[index];
+        state.activities[index] = state.activities[index - 1];
+        state.activities[index - 1] = temp;
+      } else if (direction === 'down' && index < state.activities.length - 1) {
+        const temp = state.activities[index];
+        state.activities[index] = state.activities[index + 1];
+        state.activities[index + 1] = temp;
+      }
+
+      saveState();
+      renderCalendar();
+      updateCharts();
+    };
+
+    // Form Event Handler
+    document.getElementById('add-habit-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('habit-name-input');
+      addActivity(input.value);
+      input.value = '';
+    });
+
+    /* =========================================================================
+       7. UI INTERACTION (DRAWER, KEY INPUTS)
+       ========================================================================= */
+    const toggleBtn = document.getElementById('api-toggle');
+    const apiPanel = document.getElementById('api-panel');
+    const saveKeyBtn = document.getElementById('save-key-btn');
+    const keyInput = document.getElementById('gemini-key-input');
+    const refreshBtn = document.getElementById('refresh-motivation');
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      apiPanel.classList.toggle('open');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!apiPanel.contains(e.target) && e.target !== toggleBtn) {
+        apiPanel.classList.remove('open');
+      }
+    });
+
+    saveKeyBtn.addEventListener('click', () => {
+      state.geminiKey = keyInput.value.trim();
+      saveState();
+      apiPanel.classList.remove('open');
+      fetchSarcasticMessage();
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      fetchSarcasticMessage();
+    });
+
+    /* =========================================================================
+       8. THREE.JS 3D FLOATING BACKGROUND SETUP
+       ========================================================================= */
+    const initThreeBg = () => {
+      const canvas = document.getElementById('three-bg');
+      const scene = new THREE.Scene();
+      
+      // Camera
+      const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 1000);
+      camera.position.z = 100;
+
+      // Renderer
+      const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      // Custom Floating Geometries Array
+      const floaters = [];
+
+      // A. Wireframe Low-Poly Heart Geometry
+      const heartShape = new THREE.Shape();
+      heartShape.moveTo(0, 6);
+      heartShape.bezierCurveTo(0, 6, 5, 13, 12, 13);
+      heartShape.bezierCurveTo(19, 13, 24, 9, 24, 4);
+      heartShape.bezierCurveTo(24, -2, 14, -11, 0, -21);
+      heartShape.bezierCurveTo(-14, -11, -24, -2, -24, 4);
+      heartShape.bezierCurveTo(-24, 9, -19, 13, -12, 13);
+      heartShape.bezierCurveTo(-5, 13, 0, 6, 0, 6);
+
+      const heartExtrude = { depth: 5, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 1, bevelThickness: 1.5 };
+      const heartGeo = new THREE.ExtrudeGeometry(heartShape, heartExtrude);
+      heartGeo.center();
+
+      const heartMat = new THREE.MeshBasicMaterial({ color: 0xEC2B7A, wireframe: true }); // Neon Pink
+      const heartMesh = new THREE.Mesh(heartGeo, heartMat);
+      heartMesh.scale.set(0.7, 0.7, 0.7);
+      scene.add(heartMesh);
+
+      floaters.push({
+        mesh: heartMesh,
+        rotSpeedX: 0.003,
+        rotSpeedY: 0.006,
+        floatSpeed: 0.007,
+        floatOffset: 0,
+        baseX: -45,
+        baseY: 20
+      });
+
+      // B. Wireframe Low-Poly Sketched Pencil Group
+      const pencilGroup = new THREE.Group();
+
+      // Pencil Body (Hexagonal Cylinder)
+      const pencilBodyGeo = new THREE.CylinderGeometry(2, 2, 24, 6, 4, true);
+      const pencilBodyMat = new THREE.MeshBasicMaterial({ color: 0xCEFF32, wireframe: true }); // Chartreuse
+      const pencilBodyMesh = new THREE.Mesh(pencilBodyGeo, pencilBodyMat);
+      pencilGroup.add(pencilBodyMesh);
+
+      // Pencil Tip (Cone)
+      const pencilTipGeo = new THREE.ConeGeometry(2, 6, 6, 2, true);
+      const pencilTipMat = new THREE.MeshBasicMaterial({ color: 0xEC2B7A, wireframe: true }); // Neon Pink
+      const pencilTipMesh = new THREE.Mesh(pencilTipGeo, pencilTipMat);
+      pencilTipMesh.position.y = 15;
+      pencilGroup.add(pencilTipMesh);
+
+      // Pencil Eraser
+      const pencilEraserGeo = new THREE.CylinderGeometry(2, 2, 3, 6, 1, false);
+      const pencilEraserMat = new THREE.MeshBasicMaterial({ color: 0xEC2B7A, wireframe: true });
+      const pencilEraserMesh = new THREE.Mesh(pencilEraserGeo, pencilEraserMat);
+      pencilEraserMesh.position.y = -13.5;
+      pencilGroup.add(pencilEraserMesh);
+
+      // Pencil Metal Ferrule
+      const pencilFerruleGeo = new THREE.CylinderGeometry(2.1, 2.1, 1.5, 6, 1, false);
+      const pencilFerruleMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, wireframe: true });
+      const pencilFerruleMesh = new THREE.Mesh(pencilFerruleGeo, pencilFerruleMat);
+      pencilFerruleMesh.position.y = -11.25;
+      pencilGroup.add(pencilFerruleMesh);
+
+      scene.add(pencilGroup);
+
+      floaters.push({
+        mesh: pencilGroup,
+        rotSpeedX: 0.005,
+        rotSpeedY: 0.003,
+        rotSpeedZ: 0.004,
+        floatSpeed: 0.005,
+        floatOffset: Math.PI / 2,
+        baseX: 45,
+        baseY: -15
+      });
+
+      // C. Small floating sketched wireframe cubes
+      const createCubeFloater = (size, color, baseX, baseY) => {
+        const cubeGeo = new THREE.BoxGeometry(size, size, size, 2, 2, 2);
+        const cubeMat = new THREE.MeshBasicMaterial({ color: color, wireframe: true });
+        const cubeMesh = new THREE.Mesh(cubeGeo, cubeMat);
+        scene.add(cubeMesh);
+
+        floaters.push({
+          mesh: cubeMesh,
+          rotSpeedX: Math.random() * 0.008 + 0.002,
+          rotSpeedY: Math.random() * 0.008 + 0.002,
+          floatSpeed: Math.random() * 0.005 + 0.003,
+          floatOffset: Math.random() * 50,
+          baseX: baseX,
+          baseY: baseY
+        });
+      };
+
+      createCubeFloater(8, 0xCEFF32, -45, -25);
+      createCubeFloater(6, 0xEC2B7A, 42, 28);
+      createCubeFloater(10, 0xCEFF32, 0, 40);
+
+      // Mouse interactive tilt
+      let mouseX = 0;
+      let mouseY = 0;
+      let targetMouseX = 0;
+      let targetMouseY = 0;
+
+      window.addEventListener('mousemove', (e) => {
+        targetMouseX = (e.clientX - window.innerWidth / 2) / 60;
+        targetMouseY = -(e.clientY - window.innerHeight / 2) / 60;
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Animation Loop
+      let clockTime = 0;
+      const animate = () => {
+        requestAnimationFrame(animate);
+        clockTime += 0.05;
+
+        // Smooth mouse lag interpolation
+        mouseX += (targetMouseX - mouseX) * 0.08;
+        mouseY += (targetMouseY - mouseY) * 0.08;
+
+        floaters.forEach(f => {
+          // Object rotations
+          f.mesh.rotation.x += f.rotSpeedX;
+          f.mesh.rotation.y += f.rotSpeedY;
+          if (f.rotSpeedZ) f.mesh.rotation.z += f.rotSpeedZ;
+
+          // Trigonometric float
+          f.mesh.position.y = f.baseY + Math.sin(clockTime * f.floatSpeed * 5 + f.floatOffset) * 6 + mouseY;
+          f.mesh.position.x = f.baseX + mouseX;
+        });
+
+        renderer.render(scene, camera);
+      };
+      animate();
+    };
+
+    /* =========================================================================
+       9. INITIALIZATION
+       ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      
+      // If user saved a key earlier, show in configuration box
+      if (state.geminiKey) {
+        keyInput.value = state.geminiKey;
+      }
+
+      // Wire up event delegation for deleting and reordering habits
+      document.getElementById('habit-delete-list').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('.delete-habit-btn');
+        if (delBtn) {
+          const id = delBtn.getAttribute('data-id');
+          console.log("Delete clicked for habit id:", id);
+          deleteActivity(id);
+        }
+
+        const reorderBtn = e.target.closest('.reorder-habit-btn');
+        if (reorderBtn) {
+          const id = reorderBtn.getAttribute('data-id');
+          const dir = reorderBtn.getAttribute('data-dir');
+          console.log("Reorder clicked for habit:", id, dir);
+          reorderActivity(id, dir);
+        }
+      });
+
+      // Wire up month navigation buttons
+      document.getElementById('prev-month-btn').addEventListener('click', () => {
+        viewDate.setMonth(viewDate.getMonth() - 1);
+        renderCalendar();
+        updateCharts();
+      });
+
+      document.getElementById('next-month-btn').addEventListener('click', () => {
+        viewDate.setMonth(viewDate.getMonth() + 1);
+        renderCalendar();
+        updateCharts();
+      });
+
+      fetchSarcasticMessage();
+      renderCalendar();
+      initAnalytics();
+      initThreeBg();
+    });
+  </script>
+</body>
+</html>
