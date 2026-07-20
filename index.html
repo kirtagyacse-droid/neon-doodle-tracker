@@ -781,7 +781,8 @@
       geminiKey: ''
     };
 
-    const loadState = () => {
+    const loadState = async () => {
+      // 1. Instantly load local storage for zero-latency startup
       const saved = localStorage.getItem('neon_doodle_tracker_state');
       if (saved) {
         try {
@@ -793,10 +794,46 @@
           console.error("Failed to load local storage state.", e);
         }
       }
+
+      // 2. Fetch active state from Vercel KV database
+      try {
+        const res = await fetch('/api/state');
+        if (res.ok) {
+          const cloudState = await res.json();
+          if (cloudState && Object.keys(cloudState).length > 0) {
+            state = { ...state, ...cloudState };
+            localStorage.setItem('neon_doodle_tracker_state', JSON.stringify(state));
+            
+            // Re-render views with cloud data
+            if (state.geminiKey && typeof keyInput !== 'undefined') {
+              keyInput.value = state.geminiKey;
+            }
+            renderCalendar();
+            initAnalytics();
+          } else if (saved) {
+            // Cloud is empty (first deployment) but we have local data, upload it automatically
+            await saveState();
+          }
+        }
+      } catch (err) {
+        console.warn("Could not sync with cloud database, using local storage:", err);
+      }
     };
 
-    const saveState = () => {
+    const saveState = async () => {
+      // Save locally first
       localStorage.setItem('neon_doodle_tracker_state', JSON.stringify(state));
+
+      // Save to cloud in background
+      try {
+        await fetch('/api/state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state }),
+        });
+      } catch (err) {
+        console.warn("Could not save state to cloud database:", err);
+      }
     };
 
     /* =========================================================================
