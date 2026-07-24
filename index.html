@@ -559,6 +559,63 @@
       transform: scale(1.15);
     }
 
+    .archive-habit-btn {
+      background: var(--chalk-white);
+      border: 2px solid var(--dark-gray);
+      border-radius: 6px 3px 6px 3px;
+      color: #D97706;
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      padding: 3px 8px;
+      transition: all 0.2s;
+    }
+
+    .archive-habit-btn:hover {
+      background: var(--chartreuse);
+      color: var(--dark-gray);
+      transform: scale(1.15) rotate(-5deg);
+    }
+
+    .rename-habit-btn {
+      background: var(--chalk-white);
+      border: 2px solid var(--dark-gray);
+      border-radius: 6px 3px 6px 3px;
+      color: var(--dark-gray);
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      padding: 3px 8px;
+      transition: all 0.2s;
+    }
+
+    .rename-habit-btn:hover {
+      background: var(--pink-carnation);
+      color: var(--dark-gray);
+      transform: scale(1.15);
+    }
+
+    .mastered-badge-tag {
+      font-family: 'Permanent Marker', cursive;
+      font-size: 0.75rem;
+      background: var(--chartreuse);
+      color: var(--dark-gray);
+      padding: 2px 6px;
+      border: 1.5px solid var(--dark-gray);
+      border-radius: 4px;
+      margin-left: 6px;
+      display: inline-block;
+    }
+
+    .mastered-trophy-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      opacity: 0.85;
+      user-select: none;
+    }
+
     /* Analytics Dashboard (Charts) */
     .analytics-section {
       margin-top: 30px;
@@ -1020,15 +1077,24 @@
         labels.push(String(d));
 
         let completed = 0;
+        let activeCount = 0;
+        const mm = String(viewMonth + 1).padStart(2, '0');
+        const dd = String(d).padStart(2, '0');
+        const dateStr = `${viewYear}-${mm}-${dd}`;
+
         state.activities.forEach(act => {
-          const key = formatDateKey(act.id, d, viewYear, viewMonth);
-          if (state.completions[key]) {
-            completed++;
+          const isArchivedForDay = act.archived && act.archivedDate && dateStr > act.archivedDate;
+          if (!isArchivedForDay) {
+            activeCount++;
+            const key = formatDateKey(act.id, d, viewYear, viewMonth);
+            if (state.completions[key]) {
+              completed++;
+            }
           }
         });
 
-        const pct = state.activities.length > 0 
-          ? Math.round((completed / state.activities.length) * 100) 
+        const pct = activeCount > 0 
+          ? Math.round((completed / activeCount) * 100) 
           : 0;
         percentages.push(pct);
       }
@@ -1170,7 +1236,6 @@
 
       // 2. Render Header Row Days
       const headerRow = document.getElementById('calendar-header-row');
-      // Clear old headers (excluding first column 'HABIT')
       while (headerRow.cells.length > 1) {
         headerRow.deleteCell(1);
       }
@@ -1192,11 +1257,19 @@
 
       state.activities.forEach(act => {
         const tr = document.createElement('tr');
+        if (act.archived) {
+          tr.style.opacity = '0.85';
+          tr.style.background = 'rgba(206, 255, 50, 0.05)';
+        }
 
         // Activity Label Column
         const labelTd = document.createElement('td');
         labelTd.className = 'activity-col';
-        labelTd.innerText = act.name;
+        if (act.archived) {
+          labelTd.innerHTML = `<span>${act.name}</span><span class="mastered-badge-tag">🏆 Mastered</span>`;
+        } else {
+          labelTd.innerText = act.name;
+        }
         tr.appendChild(labelTd);
 
         // Daily Checkboxes
@@ -1208,29 +1281,41 @@
           const key = formatDateKey(act.id, day, viewYear, viewMonth);
           const isChecked = !!state.completions[key];
 
-          const checkbox = document.createElement('div');
-          checkbox.className = `habit-checkbox ${isChecked ? 'checked' : ''}`;
-          checkbox.setAttribute('data-key', key);
-          checkbox.innerHTML = `
-            <svg viewBox="0 0 24 24">
-              <path d="M4 12 l6 6 l10 -12" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          `;
+          const mm = String(viewMonth + 1).padStart(2, '0');
+          const dd = String(day).padStart(2, '0');
+          const dateStr = `${viewYear}-${mm}-${dd}`;
 
-          checkbox.addEventListener('click', () => {
-            const currentChecked = checkbox.classList.contains('checked');
-            if (currentChecked) {
-              checkbox.classList.remove('checked');
-              delete state.completions[key];
-            } else {
-              checkbox.classList.add('checked');
-              state.completions[key] = true;
-            }
-            saveState();
-            updateCharts();
-          });
+          if (act.archived && act.archivedDate && dateStr > act.archivedDate) {
+            const trophyDiv = document.createElement('div');
+            trophyDiv.className = 'mastered-trophy-cell';
+            trophyDiv.innerHTML = '<span title="Mastered & Archived">🏆</span>';
+            td.appendChild(trophyDiv);
+          } else {
+            const checkbox = document.createElement('div');
+            checkbox.className = `habit-checkbox ${isChecked ? 'checked' : ''}`;
+            checkbox.setAttribute('data-key', key);
+            checkbox.innerHTML = `
+              <svg viewBox="0 0 24 24">
+                <path d="M4 12 l6 6 l10 -12" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            `;
 
-          td.appendChild(checkbox);
+            checkbox.addEventListener('click', () => {
+              const currentChecked = checkbox.classList.contains('checked');
+              if (currentChecked) {
+                checkbox.classList.remove('checked');
+                delete state.completions[key];
+              } else {
+                checkbox.classList.add('checked');
+                state.completions[key] = true;
+              }
+              saveState();
+              updateCharts();
+            });
+
+            td.appendChild(checkbox);
+          }
+
           tr.appendChild(td);
         }
 
@@ -1244,8 +1329,17 @@
         const item = document.createElement('div');
         item.className = 'habit-list-item';
         item.innerHTML = `
-          <span>${act.name}</span>
-          <div style="display: flex; gap: 6px;">
+          <span>
+            ${act.name}
+            ${act.archived ? '<span class="mastered-badge-tag">🏆 Mastered</span>' : ''}
+          </span>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <button class="rename-habit-btn" data-id="${act.id}" title="Rename / Evolve Habit">
+              ✏️
+            </button>
+            <button class="archive-habit-btn" data-id="${act.id}" title="${act.archived ? 'Unarchive Habit' : 'Master & Archive Habit (Preserves History)'}">
+              ${act.archived ? '↩️' : '🏆'}
+            </button>
             <button class="reorder-habit-btn" data-id="${act.id}" data-dir="up" title="Move Up" ${index === 0 ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>
               ↑
             </button>
@@ -1260,7 +1354,7 @@
         deleteList.appendChild(item);
       });
 
-      // Center the horizontal scrollbar around today if viewing current month, otherwise scroll to start
+      // Center horizontal scrollbar around today
       setTimeout(() => {
         const todayHeader = document.querySelector('.day-header.today');
         const container = document.getElementById('timeline-container');
@@ -1274,7 +1368,7 @@
     };
 
     /* =========================================================================
-       6. HABIT LIFECYCLE MANAGEMENT
+       6. HABIT LIFECYCLE MANAGEMENT (ADD, ARCHIVE, RENAME, REORDER, DELETE)
        ========================================================================= */
     const addActivity = (name) => {
       const cleanName = name.trim();
@@ -1288,11 +1382,52 @@
       updateCharts();
     };
 
-    const deleteActivity = (id) => {
-      // Filter out of activities list
-      state.activities = state.activities.filter(act => act.id !== id);
+    const archiveActivity = (id) => {
+      const act = state.activities.find(a => a.id === id);
+      if (!act) return;
 
-      // Clean up completions related to this activity ID
+      act.archived = !act.archived;
+      if (act.archived) {
+        const mm = String(todayDate.getMonth() + 1).padStart(2, '0');
+        const dd = String(todayDate.getDate()).padStart(2, '0');
+        act.archivedDate = `${todayDate.getFullYear()}-${mm}-${dd}`;
+      } else {
+        delete act.archivedDate;
+      }
+
+      saveState();
+      renderCalendar();
+      updateCharts();
+    };
+
+    const renameActivity = (id) => {
+      const act = state.activities.find(a => a.id === id);
+      if (!act) return;
+
+      const newName = prompt(`Rename habit '${act.name}' (preserves all past checkmarks & streak history):`, act.name);
+      if (newName && newName.trim()) {
+        act.name = newName.trim();
+        saveState();
+        renderCalendar();
+        updateCharts();
+      }
+    };
+
+    const deleteActivity = (id) => {
+      const act = state.activities.find(a => a.id === id);
+      if (!act) return;
+
+      const choice = confirm(`Archive '${act.name}' to KEEP past streak achievements?\n\n• Click OK to ARCHIVE (Preserves all history & checkmarks)\n• Click CANCEL for options`);
+      if (choice) {
+        archiveActivity(id);
+        return;
+      }
+
+      const hardDelete = confirm(`⚠️ Are you SURE you want to PERMANENTLY DELETE '${act.name}' and ERASE all past checkmarks?`);
+      if (!hardDelete) return;
+
+      state.activities = state.activities.filter(a => a.id !== id);
+
       if (state.completions) {
         Object.keys(state.completions).forEach(key => {
           if (key.startsWith(id + '_')) {
@@ -1531,20 +1666,30 @@
         keyInput.value = state.geminiKey;
       }
 
-      // Wire up event delegation for deleting and reordering habits
+      // Wire up event delegation for deleting, archiving, renaming, and reordering habits
       document.getElementById('habit-delete-list').addEventListener('click', (e) => {
         const delBtn = e.target.closest('.delete-habit-btn');
         if (delBtn) {
           const id = delBtn.getAttribute('data-id');
-          console.log("Delete clicked for habit id:", id);
           deleteActivity(id);
+        }
+
+        const archiveBtn = e.target.closest('.archive-habit-btn');
+        if (archiveBtn) {
+          const id = archiveBtn.getAttribute('data-id');
+          archiveActivity(id);
+        }
+
+        const renameBtn = e.target.closest('.rename-habit-btn');
+        if (renameBtn) {
+          const id = renameBtn.getAttribute('data-id');
+          renameActivity(id);
         }
 
         const reorderBtn = e.target.closest('.reorder-habit-btn');
         if (reorderBtn) {
           const id = reorderBtn.getAttribute('data-id');
           const dir = reorderBtn.getAttribute('data-dir');
-          console.log("Reorder clicked for habit:", id, dir);
           reorderActivity(id, dir);
         }
       });
